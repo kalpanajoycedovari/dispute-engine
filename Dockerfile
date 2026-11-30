@@ -5,6 +5,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
     && groupadd --system app && useradd --system --gid app --no-create-home app
 COPY app ./app
+COPY alembic.ini .
+COPY migrations ./migrations
 COPY tests ./tests
 COPY pytest.ini .
 USER app

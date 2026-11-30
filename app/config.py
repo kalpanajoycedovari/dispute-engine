@@ -30,4 +30,5 @@ class Settings(BaseSettings):
             host=self.postgres_host,
             port=self.postgres_port,
             database=self.postgres_db,
+            query={"options": "-c timezone=UTC"},
         )
