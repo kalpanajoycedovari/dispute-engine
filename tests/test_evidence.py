@@ -15,7 +15,7 @@ def delivered_order():
         amount_minor=100,
         currency="GBP",
         product_description="Synthetic test widget",
-        carrier="Synthetic test carrier",
+        shipping_carrier="Synthetic test carrier",
         tracking_number="FAKE-TRACKING-1",
         fulfilled_at=datetime(2026, 12, 9, tzinfo=UTC),
         delivered_at=datetime(2026, 12, 11, tzinfo=UTC),
@@ -82,7 +82,7 @@ def test_service_replaces_evidence_without_duplicate_rows(test_database_engine, 
         assemble_dispute_evidence(session, **arguments)
         assert evidence_rows(session, dispute) == original_rows
 
-        delivered_order.carrier = None
+        delivered_order.shipping_carrier = None
         delivered_order.product_description = "Updated synthetic widget"
         _, _, missing = assemble_dispute_evidence(session, **arguments)
         assert missing == ["shipping_carrier"]

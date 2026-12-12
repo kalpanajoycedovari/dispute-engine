@@ -54,7 +54,7 @@ class Order(Base):
     delivered_at: Mapped[datetime | None]
     product_description: Mapped[str | None] = mapped_column(Text)
     tracking_number: Mapped[str | None]
-    carrier: Mapped[str | None]
+    shipping_carrier: Mapped[str | None]
 
 
 class Dispute(Base):

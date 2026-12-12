@@ -32,7 +32,7 @@ def assemble_evidence(dispute: Dispute, order: Order | None) -> tuple[list[Assem
     facts = {
         "product_description": order.product_description,
         "shipping_date": order.fulfilled_at.astimezone(UTC).date().isoformat() if order.fulfilled_at else None,
-        "shipping_carrier": order.carrier,
+        "shipping_carrier": order.shipping_carrier,
         "shipping_tracking_number": order.tracking_number,
         "uncategorized_text": (
             f"Delivered on {order.delivered_at.astimezone(UTC).date().isoformat()} (UTC)."

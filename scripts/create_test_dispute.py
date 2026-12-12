@@ -51,7 +51,7 @@ def main() -> int:
                     delivered_at=now - timedelta(days=1),
                     product_description="SYNTHETIC TEST ORDER - Demo Widget",
                     tracking_number=f"FAKE-CARRIER-{uuid4().hex[:12].upper()}",
-                    carrier="SYNTHETIC TEST CARRIER",
+                    shipping_carrier="SYNTHETIC TEST CARRIER",
                 )
             )
         intent = stripe.PaymentIntent.confirm(intent.id, api_key=api_key)
