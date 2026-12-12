@@ -7,10 +7,12 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    JSON,
     String,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -125,6 +127,10 @@ class ResponseDraft(Base):
     __table_args__ = (
         UniqueConstraint("merchant_id", "id", name="uq_response_drafts_merchant_id_id"),
         UniqueConstraint("dispute_id", "revision", name="uq_response_drafts_dispute_revision"),
+        CheckConstraint(
+            "grounding_passed IS DISTINCT FROM FALSE OR (approved_by IS NULL AND approved_at IS NULL)",
+            name="ck_response_drafts_failed_grounding_unapproved",
+        ),
         ForeignKeyConstraint(
             ["merchant_id", "dispute_id"], ["disputes.merchant_id", "disputes.id"],
             name="fk_response_drafts_merchant_dispute",
@@ -136,6 +142,9 @@ class ResponseDraft(Base):
     dispute_id: Mapped[int] = mapped_column(BigInteger)
     revision: Mapped[int]
     body: Mapped[str] = mapped_column(Text)
+    evidence_item_ids: Mapped[list[int]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
+    grounding_passed: Mapped[bool | None]
+    grounding_failures: Mapped[list[str]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
     approved_by: Mapped[str | None]
     approved_at: Mapped[datetime | None]
 

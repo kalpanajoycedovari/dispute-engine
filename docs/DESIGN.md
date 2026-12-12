@@ -37,7 +37,7 @@ FastAPI serves the webhook and merchant review flows. SQLAlchemy 2 manages persi
 | `disputes` | `id`, `merchant_id`, `stripe_dispute_id`, `order_id`, `amount_minor`, `currency`, `reason`, `status`, `response_due_at` |
 | `dispute_scores` | `id`, `merchant_id`, `dispute_id`, `model_version`, `win_probability`, `features_hash`, `scored_at` |
 | `evidence_items` | `id`, `merchant_id`, `dispute_id`, `kind`, `source_ref`, `content` |
-| `response_drafts` | `id`, `merchant_id`, `dispute_id`, `revision`, `body`, `approved_by`, `approved_at` |
+| `response_drafts` | `id`, `merchant_id`, `dispute_id`, `revision`, `body`, `evidence_item_ids`, `grounding_passed`, `grounding_failures`, `approved_by`, `approved_at` |
 | `submissions` | `id`, `merchant_id`, `draft_id`, `idempotency_key`, `status`, `submitted_at` |
 
 Append one `dispute_scores` row per prediction to keep the full scoring history for audit.
@@ -46,7 +46,7 @@ Append one `dispute_scores` row per prediction to keep the full scoring history 
 
 - `processed_events` — `UNIQUE(stripe_event_id)`.
 - `disputes` — `UNIQUE(merchant_id, stripe_dispute_id)` and indexes on `(merchant_id, response_due_at)` and `(merchant_id, status)`.
-- `response_drafts` — `UNIQUE(dispute_id, revision)`.
+- `response_drafts` — `UNIQUE(dispute_id, revision)`. A revision that failed grounding cannot carry approval fields.
 - `submissions` — `UNIQUE(idempotency_key)`.
 - `orders` — `UNIQUE(merchant_id, stripe_payment_id)`.
 - `evidence_items` — `UNIQUE(dispute_id, kind)`.
