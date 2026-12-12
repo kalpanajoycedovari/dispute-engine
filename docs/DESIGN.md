@@ -33,7 +33,7 @@ FastAPI serves the webhook and merchant review flows. SQLAlchemy 2 manages persi
 | --- | --- |
 | `merchants` | `id`, `stripe_account_id` |
 | `processed_events` | `merchant_id`, `stripe_event_id`, `processed_at` |
-| `orders` | `id`, `merchant_id`, `stripe_payment_id`, `amount_minor`, `currency`, `fulfilled_at`, `delivered_at`, `product_description`, `tracking_number` |
+| `orders` | `id`, `merchant_id`, `stripe_payment_id`, `amount_minor`, `currency`, `fulfilled_at`, `delivered_at`, `product_description`, `tracking_number`, `carrier` |
 | `disputes` | `id`, `merchant_id`, `stripe_dispute_id`, `order_id`, `amount_minor`, `currency`, `reason`, `status`, `response_due_at` |
 | `dispute_scores` | `id`, `merchant_id`, `dispute_id`, `model_version`, `win_probability`, `features_hash`, `scored_at` |
 | `evidence_items` | `id`, `merchant_id`, `dispute_id`, `kind`, `source_ref`, `content` |
@@ -49,6 +49,7 @@ Append one `dispute_scores` row per prediction to keep the full scoring history 
 - `response_drafts` — `UNIQUE(dispute_id, revision)`.
 - `submissions` — `UNIQUE(idempotency_key)`.
 - `orders` — `UNIQUE(merchant_id, stripe_payment_id)`.
+- `evidence_items` — `UNIQUE(dispute_id, kind)`.
 - Add foreign keys on every `*_id` column that references a local row. References between merchant-owned tables use composite foreign keys to unique `(merchant_id, id)` pairs to prevent cross-merchant links. The `stripe_*_id` columns hold external Stripe identifiers and have no local foreign-key targets.
 
 Concurrent webhook deliveries can both pass an application-level duplicate check. Claim the event ID through the database's unique constraint in the same transaction as the dispute update so only one delivery can commit side effects. The deadline B-tree supports a per-merchant range lookup in `O(log N + K)` index work for `N` indexed disputes and `K` matches, versus `O(N)` rows examined by a full scan.

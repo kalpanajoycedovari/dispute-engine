@@ -54,6 +54,7 @@ class Order(Base):
     delivered_at: Mapped[datetime | None]
     product_description: Mapped[str | None] = mapped_column(Text)
     tracking_number: Mapped[str | None]
+    carrier: Mapped[str | None]
 
 
 class Dispute(Base):
@@ -104,6 +105,7 @@ class DisputeScore(Base):
 class EvidenceItem(Base):
     __tablename__ = "evidence_items"
     __table_args__ = (
+        UniqueConstraint("dispute_id", "kind", name="uq_evidence_items_dispute_kind"),
         ForeignKeyConstraint(
             ["merchant_id", "dispute_id"], ["disputes.merchant_id", "disputes.id"],
             name="fk_evidence_items_merchant_dispute",
