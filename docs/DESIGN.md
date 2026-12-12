@@ -33,7 +33,7 @@ FastAPI serves the webhook and merchant review flows. SQLAlchemy 2 manages persi
 | --- | --- |
 | `merchants` | `id`, `stripe_account_id` |
 | `processed_events` | `merchant_id`, `stripe_event_id`, `processed_at` |
-| `orders` | `id`, `merchant_id`, `stripe_payment_id`, `amount_minor`, `currency`, `fulfilled_at`, `delivered_at` |
+| `orders` | `id`, `merchant_id`, `stripe_payment_id`, `amount_minor`, `currency`, `fulfilled_at`, `delivered_at`, `product_description`, `tracking_number` |
 | `disputes` | `id`, `merchant_id`, `stripe_dispute_id`, `order_id`, `amount_minor`, `currency`, `reason`, `status`, `response_due_at` |
 | `dispute_scores` | `id`, `merchant_id`, `dispute_id`, `model_version`, `win_probability`, `features_hash`, `scored_at` |
 | `evidence_items` | `id`, `merchant_id`, `dispute_id`, `kind`, `source_ref`, `content` |

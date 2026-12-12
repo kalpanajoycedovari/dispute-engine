@@ -9,7 +9,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import Connection, Engine
 
-from app.models import Dispute, Merchant, ProcessedEvent
+from app.models import Dispute, Merchant, Order, ProcessedEvent
 
 logger = logging.getLogger(__name__)
 DEMO_STRIPE_ACCOUNT_ID = "acct_demo"
@@ -24,6 +24,10 @@ class EvidenceDetails(BaseModel):
     due_by: StrictInt | None = None
 
 
+class PaymentIntentRef(BaseModel):
+    id: str
+
+
 class DisputePayload(BaseModel):
     id: str
     amount: Annotated[StrictInt, Field(ge=0, le=2**63 - 1)]
@@ -31,6 +35,7 @@ class DisputePayload(BaseModel):
     reason: str
     status: str
     evidence_details: EvidenceDetails | None = None
+    payment_intent: str | PaymentIntentRef | None = None
 
 
 def seed_demo_merchant(connection: Connection) -> int:
@@ -54,9 +59,20 @@ def upsert_dispute(
     event_at: datetime,
     response_due_at: datetime | None,
 ) -> None:
+    payment_intent = dispute.payment_intent
+    payment_id = payment_intent.id if isinstance(payment_intent, PaymentIntentRef) else payment_intent
+    order_id = None
+    if payment_id is not None:
+        order_id = connection.execute(
+            select(Order.id).where(Order.merchant_id == merchant_id, Order.stripe_payment_id == payment_id)
+        ).scalar_one_or_none()
+    if order_id is None:
+        logger.warning("No matching order for dispute_id=%s", dispute.id)
+
     record = insert(Dispute).values(
         merchant_id=merchant_id,
         stripe_dispute_id=dispute.id,
+        order_id=order_id,
         amount_minor=dispute.amount,
         currency=dispute.currency.upper(),
         reason=dispute.reason,
@@ -68,6 +84,7 @@ def upsert_dispute(
         record.on_conflict_do_update(
             constraint="uq_disputes_merchant_stripe_dispute",
             set_={
+                "order_id": record.excluded.order_id,
                 "amount_minor": record.excluded.amount_minor,
                 "currency": record.excluded.currency,
                 "reason": record.excluded.reason,

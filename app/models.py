@@ -52,6 +52,8 @@ class Order(Base):
     currency: Mapped[str] = mapped_column(String(3))
     fulfilled_at: Mapped[datetime | None]
     delivered_at: Mapped[datetime | None]
+    product_description: Mapped[str | None] = mapped_column(Text)
+    tracking_number: Mapped[str | None]
 
 
 class Dispute(Base):
