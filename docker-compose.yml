@@ -24,7 +24,7 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
   stripe-cli:
-    image: stripe/stripe-cli:v1.31.0
+    image: stripe/stripe-cli:v1.55.15
     profiles: [stripe]
     environment:
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
@@ -36,7 +36,7 @@ services:
           sk_test_*) ;;
           *) printf '%s\n' 'Set STRIPE_SECRET_KEY to a Stripe test-mode secret key.' >&2; exit 1 ;;
         esac
-        exec /bin/stripe --api-key "$${STRIPE_SECRET_KEY}" listen --forward-to http://api:8000/webhooks/stripe
+        exec /bin/stripe --api-key "$${STRIPE_SECRET_KEY}" listen --all-snapshot --forward-to http://api:8000/webhooks/stripe
 
 volumes:
   postgres_data:
