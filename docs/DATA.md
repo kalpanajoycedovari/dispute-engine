@@ -14,7 +14,7 @@ This dataset is entirely synthetic. It contains no merchant, customer, or Stripe
 | `days_order_to_dispute` | Uniformly sampled from 3–120 days, inclusive. |
 | `days_left_when_responding` | Uniformly sampled from 0–21 days, inclusive, to represent information available when deciding what to submit. |
 
-The CSV retains `amount_minor` and `currency` for inspection, `dispute_date` for splitting, and `outcome` as the label. Training uses the eight columns in the table, counting the two evidence measures separately.
+The CSV retains the raw amount, evidence kinds, tracking availability, and timestamps so training can recompute features using the same code as scoring. It also includes the derived features for inspection, `currency` for context, `dispute_date` for splitting, and `outcome` as the label. In the synthetic snapshot, the response deadline is 21 days after the dispute, delivery is one day before the dispute if confirmed, and the response time is derived from the sampled days left.
 
 ## Outcome simulation
 

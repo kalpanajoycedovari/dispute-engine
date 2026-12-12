@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && install -d -o app -g app /app/data /app/models
 COPY app ./app
 COPY ml ./ml
+COPY --chown=app:app models ./models
 COPY alembic.ini .
 COPY migrations ./migrations
 COPY scripts ./scripts

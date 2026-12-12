@@ -13,20 +13,30 @@ from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
+from app.features import CATEGORICAL_FEATURES, FEATURE_COLUMNS, NUMERIC_FEATURES, PreResponseFacts, calculate_features
 from ml.generate_dataset import DEFAULT_DATASET, DEFAULT_SEED
 from ml.model_io import model_sha256
 
 MODEL_VERSION = "win-probability-v0.1.0"
-CATEGORICAL_FEATURES = ("reason", "amount_minor_bucket")
-NUMERIC_FEATURES = (
-    "evidence_count",
-    "evidence_share",
-    "delivery_confirmed",
-    "tracking_present",
-    "days_order_to_dispute",
-    "days_left_when_responding",
-)
-FEATURE_COLUMNS = CATEGORICAL_FEATURES + NUMERIC_FEATURES
+
+
+def training_features(dataset: pd.DataFrame) -> pd.DataFrame:
+    dates = ("dispute_date", "order_date", "delivered_at", "response_due_at", "responding_at")
+    normalized = dataset.assign(**{column: pd.to_datetime(dataset[column], utc=True) for column in dates})
+    rows = []
+    for row in normalized.itertuples(index=False):
+        rows.append(calculate_features(PreResponseFacts(
+            reason=row.reason,
+            amount_minor=row.amount_minor,
+            evidence_kinds=frozenset(row.evidence_kinds.split("|")) if pd.notna(row.evidence_kinds) else frozenset(),
+            tracking_available=bool(row.tracking_available),
+            order_at=row.order_date,
+            dispute_at=row.dispute_date,
+            delivered_at=row.delivered_at if pd.notna(row.delivered_at) else None,
+            response_due_at=row.response_due_at,
+            as_of=row.responding_at,
+        )))
+    return pd.DataFrame(rows, columns=FEATURE_COLUMNS, index=dataset.index)
 
 
 def chronological_split(dataset: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -68,7 +78,6 @@ def reliability_bins(outcomes: pd.Series, predictions) -> list[dict]:
 
 def train_and_evaluate(dataset: pd.DataFrame, seed: int = DEFAULT_SEED) -> tuple[CalibratedClassifierCV, dict]:
     training, calibration, test = chronological_split(dataset)
-    features = list(FEATURE_COLUMNS)
     train_outcomes = training["outcome"].eq("won").astype(int)
     calibration_outcomes = calibration["outcome"].eq("won").astype(int)
     test_outcomes = test["outcome"].eq("won").astype(int)
@@ -80,14 +89,14 @@ def train_and_evaluate(dataset: pd.DataFrame, seed: int = DEFAULT_SEED) -> tuple
         ("features", preprocessing),
         ("classifier", LogisticRegression(random_state=seed, max_iter=1_000)),
     ])
-    classifier.fit(training[features], train_outcomes)
+    classifier.fit(training_features(training), train_outcomes)
     calibrated = CalibratedClassifierCV(FrozenEstimator(classifier), method="sigmoid")
-    calibrated.fit(calibration[features], calibration_outcomes)
+    calibrated.fit(training_features(calibration), calibration_outcomes)
 
     training_win_rate = float(train_outcomes.mean())
     predictions = {
         "baseline": [training_win_rate] * len(test),
-        "model": calibrated.predict_proba(test[features])[:, 1],
+        "model": calibrated.predict_proba(training_features(test))[:, 1],
     }
     metrics = {}
     reliability = {}

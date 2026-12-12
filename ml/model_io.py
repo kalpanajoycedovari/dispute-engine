@@ -14,6 +14,11 @@ def model_sha256(path: Path) -> str:
 
 def load_model(path: Path):
     """Load a local model only after checking it against trusted metadata."""
+    model, _ = load_model_artifact(path)
+    return model
+
+
+def load_model_artifact(path: Path):
     metadata = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
     expected_hash = metadata.get("sha256") if isinstance(metadata, dict) else None
     if not isinstance(expected_hash, str) or re.fullmatch(r"[0-9a-f]{64}", expected_hash) is None:
@@ -25,4 +30,4 @@ def load_model(path: Path):
         raise ValueError("Model SHA-256 does not match its metadata.")
 
     # Deserialize the same bytes that were verified, even if the file has changed since the read.
-    return joblib.load(io.BytesIO(model_bytes))
+    return joblib.load(io.BytesIO(model_bytes)), metadata

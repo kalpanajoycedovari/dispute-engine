@@ -2,7 +2,7 @@
 
 ## Purpose and data
 
-This offline prototype estimates the probability that a dispute is ultimately won from facts available when preparing a response. The training data and all reported results are synthetic. The dataset contains 5,000 simulated GBP disputes generated with seed `42`. See [the generator assumptions](DATA.md).
+This prototype estimates the probability that a dispute is ultimately won from facts available when preparing a response. The training data and all reported evaluation results are synthetic. The dataset contains 5,000 simulated GBP disputes generated with seed `42`. See [the generator assumptions](DATA.md).
 
 ## Inputs and evaluation
 
@@ -22,6 +22,8 @@ The baseline predicted 72.43% for every test row. The test win rate was 74.13%. 
 ## Limitations and real-data validation
 
 The model learns from outcomes generated using the same features it receives. The generator assumes one currency, a fixed relationship between features and outcomes over time, and simplified evidence availability. Performance on this holdout measures how well the model learns those assumptions. Real merchant win rates and calibration remain unknown.
+
+For stored disputes, fulfilment time and the latest applied Stripe event time are proxies for the order and dispute dates. In particular, an update can shift the apparent dispute date. Scoring uses whole days at the scoring timestamp. It reports insufficient data unless the dispute is awaiting a response, is in GBP, and has usable dates, a linked order, and at least one checklist evidence item. Historical response snapshots and exact order and dispute creation timestamps would be needed to remove these timing approximations.
 
 Real-data validation would require appropriately authorised historical disputes with final outcomes, representative merchants and dispute reasons, and evidence snapshots captured before each response. Evaluate on a later holdout and on merchants excluded from fitting. Compare with a real historical win-rate baseline, inspect calibration and coverage by subgroup, and quantify uncertainty in sparse groups. Assess an offline or shadow run before using predictions to inform decisions.
 
