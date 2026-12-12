@@ -1,0 +1,161 @@
+{
+  "version": "win-probability-v0.1.0",
+  "features": [
+    "reason",
+    "amount_minor_bucket",
+    "evidence_count",
+    "evidence_share",
+    "delivery_confirmed",
+    "tracking_present",
+    "days_order_to_dispute",
+    "days_left_when_responding"
+  ],
+  "training_date": "2026-12-12",
+  "seed": 42,
+  "data_source": "synthetic",
+  "sha256": "265e483b21616df01664fdbcb4fb792356bf63db3cbad9d66f7e4eb91f3ef2e3",
+  "split_sizes": {
+    "train": 3500,
+    "calibration": 750,
+    "test": 750
+  },
+  "training_win_rate": 0.7242857142857143,
+  "metrics": {
+    "baseline": {
+      "roc_auc": 0.5,
+      "brier_score": 0.19204884353741497,
+      "log_loss": 0.5723949821844107
+    },
+    "model": {
+      "roc_auc": 0.7624508640510272,
+      "brier_score": 0.1555395297129906,
+      "log_loss": 0.4795778877881618
+    }
+  },
+  "reliability": {
+    "baseline": [
+      {
+        "bin": "[0.0, 0.1)",
+        "count": 0,
+        "mean_probability": null,
+        "observed_win_rate": null
+      },
+      {
+        "bin": "[0.1, 0.2)",
+        "count": 0,
+        "mean_probability": null,
+        "observed_win_rate": null
+      },
+      {
+        "bin": "[0.2, 0.3)",
+        "count": 0,
+        "mean_probability": null,
+        "observed_win_rate": null
+      },
+      {
+        "bin": "[0.3, 0.4)",
+        "count": 0,
+        "mean_probability": null,
+        "observed_win_rate": null
+      },
+      {
+        "bin": "[0.4, 0.5)",
+        "count": 0,
+        "mean_probability": null,
+        "observed_win_rate": null
+      },
+      {
+        "bin": "[0.5, 0.6)",
+        "count": 0,
+        "mean_probability": null,
+        "observed_win_rate": null
+      },
+      {
+        "bin": "[0.6, 0.7)",
+        "count": 0,
+        "mean_probability": null,
+        "observed_win_rate": null
+      },
+      {
+        "bin": "[0.7, 0.8)",
+        "count": 750,
+        "mean_probability": 0.7242857142857142,
+        "observed_win_rate": 0.7413333333333333
+      },
+      {
+        "bin": "[0.8, 0.9)",
+        "count": 0,
+        "mean_probability": null,
+        "observed_win_rate": null
+      },
+      {
+        "bin": "[0.9, 1.0]",
+        "count": 0,
+        "mean_probability": null,
+        "observed_win_rate": null
+      }
+    ],
+    "model": [
+      {
+        "bin": "[0.0, 0.1)",
+        "count": 0,
+        "mean_probability": null,
+        "observed_win_rate": null
+      },
+      {
+        "bin": "[0.1, 0.2)",
+        "count": 4,
+        "mean_probability": 0.18107281320038043,
+        "observed_win_rate": 0.0
+      },
+      {
+        "bin": "[0.2, 0.3)",
+        "count": 15,
+        "mean_probability": 0.25800302951673826,
+        "observed_win_rate": 0.13333333333333333
+      },
+      {
+        "bin": "[0.3, 0.4)",
+        "count": 33,
+        "mean_probability": 0.3544822258593967,
+        "observed_win_rate": 0.3939393939393939
+      },
+      {
+        "bin": "[0.4, 0.5)",
+        "count": 39,
+        "mean_probability": 0.4482005931567276,
+        "observed_win_rate": 0.3333333333333333
+      },
+      {
+        "bin": "[0.5, 0.6)",
+        "count": 51,
+        "mean_probability": 0.5524401056553451,
+        "observed_win_rate": 0.6470588235294118
+      },
+      {
+        "bin": "[0.6, 0.7)",
+        "count": 81,
+        "mean_probability": 0.654748325381241,
+        "observed_win_rate": 0.6296296296296297
+      },
+      {
+        "bin": "[0.7, 0.8)",
+        "count": 141,
+        "mean_probability": 0.7536181501728333,
+        "observed_win_rate": 0.75177304964539
+      },
+      {
+        "bin": "[0.8, 0.9)",
+        "count": 223,
+        "mean_probability": 0.8520784267477209,
+        "observed_win_rate": 0.8251121076233184
+      },
+      {
+        "bin": "[0.9, 1.0]",
+        "count": 163,
+        "mean_probability": 0.9304788432977085,
+        "observed_win_rate": 0.9447852760736196
+      }
+    ]
+  }
+}

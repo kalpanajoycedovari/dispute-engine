@@ -8,3 +8,6 @@ pytest==8.3.5
 httpx==0.28.1
 PyYAML==6.0.2
 stripe==12.5.0
+scikit-learn==1.7.2
+pandas==2.3.3
+joblib==1.5.2

@@ -1,6 +1,6 @@
 # Dispute Engine
 
-Project skeleton only. No dispute or payment features are implemented.
+Local Stripe test-mode dispute recovery engine.
 
 ## Run locally
 
@@ -20,3 +20,12 @@ Check http://127.0.0.1:8000/health. A healthy API and database return {"status":
 Stop the services without removing the database volume:
 
     docker compose down
+
+## Offline model training
+
+With the API container running:
+
+    docker compose exec api python -m ml.generate_dataset
+    docker compose exec api python -m ml.train
+
+The dataset and all reported model metrics are synthetic. See [data assumptions](docs/DATA.md) and the [model card](docs/MODEL_CARD.md).

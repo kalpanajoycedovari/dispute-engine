@@ -3,8 +3,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
-    && groupadd --system app && useradd --system --gid app --no-create-home app
+    && groupadd --system app && useradd --system --gid app --no-create-home app \
+    && install -d -o app -g app /app/data /app/models
 COPY app ./app
+COPY ml ./ml
 COPY alembic.ini .
 COPY migrations ./migrations
 COPY scripts ./scripts
