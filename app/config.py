@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     postgres_port: int = 5432
     stripe_secret_key: SecretStr = SecretStr("")
     stripe_api_key: SecretStr = SecretStr("")
+    stripe_webhook_secret: SecretStr = SecretStr("")
 
     @field_validator("stripe_secret_key", "stripe_api_key")
     @classmethod

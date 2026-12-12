@@ -78,6 +78,7 @@ class Dispute(Base):
     reason: Mapped[str]
     status: Mapped[str]
     response_due_at: Mapped[datetime | None]
+    last_stripe_event_at: Mapped[datetime | None]
 
 
 class DisputeScore(Base):

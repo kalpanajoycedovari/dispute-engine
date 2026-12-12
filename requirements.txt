@@ -7,3 +7,4 @@ pydantic-settings==2.9.1
 pytest==8.3.5
 httpx==0.28.1
 PyYAML==6.0.2
+stripe==12.5.0
