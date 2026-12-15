@@ -32,6 +32,8 @@ FastAPI serves the webhook and merchant review flows. SQLAlchemy 2 manages persi
 | Table | Key columns |
 | --- | --- |
 | `merchants` | `id`, `stripe_account_id` |
+| `reviewers` | `id`, `merchant_id`, `display_name`, `created_at` |
+| `api_keys` | `id`, `merchant_id`, `reviewer_id`, `key_prefix`, `key_hash`, `created_at`, `revoked_at` |
 | `processed_events` | `merchant_id`, `stripe_event_id`, `processed_at` |
 | `orders` | `id`, `merchant_id`, `stripe_payment_id`, `amount_minor`, `currency`, `fulfilled_at`, `delivered_at`, `product_description`, `tracking_number`, `shipping_carrier` |
 | `disputes` | `id`, `merchant_id`, `stripe_dispute_id`, `order_id`, `amount_minor`, `currency`, `reason`, `status`, `response_due_at` |
@@ -44,6 +46,7 @@ Append one `dispute_scores` row per prediction to keep the full scoring history 
 
 ### Constraints and indexes
 
+- `api_keys` — `UNIQUE(key_prefix)` for authentication lookup. The reviewer foreign key includes the merchant ID.
 - `processed_events` — `UNIQUE(stripe_event_id)`.
 - `disputes` — `UNIQUE(merchant_id, stripe_dispute_id)` and indexes on `(merchant_id, response_due_at)` and `(merchant_id, status)`.
 - `response_drafts` — `UNIQUE(dispute_id, revision)`. A revision that failed grounding cannot carry approval fields.

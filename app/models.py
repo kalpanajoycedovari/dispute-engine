@@ -29,6 +29,35 @@ class Merchant(Base):
     stripe_account_id: Mapped[str]
 
 
+class Reviewer(Base):
+    __tablename__ = "reviewers"
+    __table_args__ = (UniqueConstraint("merchant_id", "id", name="uq_reviewers_merchant_id_id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    merchant_id: Mapped[int] = mapped_column(ForeignKey("merchants.id"))
+    display_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ApiKey(Base):
+    __tablename__ = "api_keys"
+    __table_args__ = (
+        UniqueConstraint("key_prefix", name="uq_api_keys_key_prefix"),
+        ForeignKeyConstraint(
+            ["merchant_id", "reviewer_id"], ["reviewers.merchant_id", "reviewers.id"],
+            name="fk_api_keys_merchant_reviewer",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    merchant_id: Mapped[int] = mapped_column(ForeignKey("merchants.id"))
+    reviewer_id: Mapped[int] = mapped_column(BigInteger)
+    key_prefix: Mapped[str] = mapped_column(String(12))
+    key_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    revoked_at: Mapped[datetime | None]
+
+
 class ProcessedEvent(Base):
     __tablename__ = "processed_events"
     __table_args__ = (UniqueConstraint("stripe_event_id", name="uq_processed_events_stripe_event_id"),)

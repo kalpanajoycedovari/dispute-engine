@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     stripe_secret_key: SecretStr = SecretStr("")
     stripe_api_key: SecretStr = SecretStr("")
     stripe_webhook_secret: SecretStr = SecretStr("")
+    reviewer_api_key_pepper: SecretStr = SecretStr("")
 
     @field_validator("stripe_secret_key", "stripe_api_key")
     @classmethod
