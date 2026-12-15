@@ -173,6 +173,7 @@ def test_older_update_cannot_overwrite_a_newer_close(client, test_database_engin
     disputes, event_ids = stored_rows(test_database_engine)
     dispute, = disputes
     assert dispute.status == "won"
+    assert dispute.outcome == "won"
     assert dispute.last_stripe_event_at == datetime.fromtimestamp(closed["created"], UTC)
     assert event_ids == {"evt_created", "evt_closed", "evt_updated"}
 

@@ -36,11 +36,12 @@ FastAPI serves the webhook and merchant review flows. SQLAlchemy 2 manages persi
 | `api_keys` | `id`, `merchant_id`, `reviewer_id`, `key_prefix`, `key_hash`, `created_at`, `revoked_at` |
 | `processed_events` | `merchant_id`, `stripe_event_id`, `processed_at` |
 | `orders` | `id`, `merchant_id`, `stripe_payment_id`, `amount_minor`, `currency`, `fulfilled_at`, `delivered_at`, `product_description`, `tracking_number`, `shipping_carrier` |
-| `disputes` | `id`, `merchant_id`, `stripe_dispute_id`, `order_id`, `amount_minor`, `currency`, `reason`, `status`, `response_due_at` |
+| `disputes` | `id`, `merchant_id`, `stripe_dispute_id`, `order_id`, `amount_minor`, `currency`, `reason`, `status`, `outcome`, `response_due_at` |
 | `dispute_scores` | `id`, `merchant_id`, `dispute_id`, `model_version`, `win_probability`, `features_hash`, `scored_at` |
 | `evidence_items` | `id`, `merchant_id`, `dispute_id`, `kind`, `source_ref`, `content` |
 | `response_drafts` | `id`, `merchant_id`, `dispute_id`, `revision`, `body`, `evidence_item_ids`, `grounding_passed`, `grounding_failures`, `fallback_reason`, `approved_by`, `approved_at` |
-| `submissions` | `id`, `merchant_id`, `draft_id`, `idempotency_key`, `status`, `submitted_at` |
+| `submissions` | `id`, `merchant_id`, `draft_id`, `idempotency_key`, `status`, `created_at`, `submitted_at`, `payload_hash`, `error_code` |
+| `audit_log` | `id`, `merchant_id`, `reviewer_id`, `draft_id`, `action`, `created_at` |
 
 Append one `dispute_scores` row per prediction to keep the full scoring history for audit.
 

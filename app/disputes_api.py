@@ -75,7 +75,7 @@ def dispute_views(session: Session, merchant_id: int, disputes: list[Dispute], *
         }
         if detail:
             item.update(stripe_dispute_id=dispute.stripe_dispute_id, order_id=dispute.order_id,
-                        last_stripe_event_at=dispute.last_stripe_event_at,
+                        last_stripe_event_at=dispute.last_stripe_event_at, outcome=dispute.outcome,
                         evidence_items=[{"id": row.id, "kind": row.kind, "source_ref": row.source_ref,
                                          "content": row.content} for row in evidence])
             if latest_draft is not None:

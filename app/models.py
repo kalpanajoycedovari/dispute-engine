@@ -113,6 +113,7 @@ class Dispute(Base):
     status: Mapped[str]
     response_due_at: Mapped[datetime | None]
     last_stripe_event_at: Mapped[datetime | None]
+    outcome: Mapped[str | None]
 
 
 class DisputeScore(Base):
@@ -195,3 +196,23 @@ class Submission(Base):
     idempotency_key: Mapped[str]
     status: Mapped[str]
     submitted_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    payload_hash: Mapped[str | None] = mapped_column(String(64))
+    error_code: Mapped[str | None] = mapped_column(String(80))
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+    __table_args__ = (
+        ForeignKeyConstraint(["merchant_id", "reviewer_id"], ["reviewers.merchant_id", "reviewers.id"],
+                             name="fk_audit_log_merchant_reviewer"),
+        ForeignKeyConstraint(["merchant_id", "draft_id"], ["response_drafts.merchant_id", "response_drafts.id"],
+                             name="fk_audit_log_merchant_draft"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    merchant_id: Mapped[int] = mapped_column(ForeignKey("merchants.id"))
+    reviewer_id: Mapped[int] = mapped_column(BigInteger)
+    draft_id: Mapped[int] = mapped_column(BigInteger)
+    action: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

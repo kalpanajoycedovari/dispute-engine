@@ -5,7 +5,7 @@ from typing import Annotated
 import stripe
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, StrictInt
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import Connection, Engine
 
@@ -58,6 +58,8 @@ def upsert_dispute(
     dispute: DisputePayload,
     event_at: datetime,
     response_due_at: datetime | None,
+    *,
+    closed: bool = False,
 ) -> None:
     payment_intent = dispute.payment_intent
     payment_id = payment_intent.id if isinstance(payment_intent, PaymentIntentRef) else payment_intent
@@ -69,6 +71,7 @@ def upsert_dispute(
     if order_id is None:
         logger.warning("No matching order for dispute_id=%s", dispute.id)
 
+    outcome = dispute.status if closed and dispute.status in {"won", "lost"} else None
     record = insert(Dispute).values(
         merchant_id=merchant_id,
         stripe_dispute_id=dispute.id,
@@ -79,7 +82,11 @@ def upsert_dispute(
         status=dispute.status,
         response_due_at=response_due_at,
         last_stripe_event_at=event_at,
+        outcome=outcome,
     )
+    newer = or_(Dispute.last_stripe_event_at.is_(None), Dispute.last_stripe_event_at < event_at)
+    if closed:
+        newer = or_(newer, Dispute.last_stripe_event_at == event_at)
     connection.execute(
         record.on_conflict_do_update(
             constraint="uq_disputes_merchant_stripe_dispute",
@@ -91,8 +98,9 @@ def upsert_dispute(
                 "status": record.excluded.status,
                 "response_due_at": record.excluded.response_due_at,
                 "last_stripe_event_at": record.excluded.last_stripe_event_at,
+                "outcome": func.coalesce(record.excluded.outcome, Dispute.outcome),
             },
-            where=or_(Dispute.last_stripe_event_at.is_(None), Dispute.last_stripe_event_at < event_at),
+            where=newer,
         )
     )
 
@@ -135,6 +143,7 @@ def process_stripe_webhook(engine: Engine, body: bytes, signature: str | None, s
                 response_due_at = datetime.fromtimestamp(due_by, UTC) if due_by else None
             except (KeyError, TypeError, ValueError, OverflowError, OSError):
                 raise HTTPException(status_code=400, detail="Invalid Stripe dispute event") from None
-            upsert_dispute(connection, merchant_id, dispute, event_at, response_due_at)
+            upsert_dispute(connection, merchant_id, dispute, event_at, response_due_at,
+                           closed=event_type == "charge.dispute.closed")
 
     logger.info("event_id=%s event_type=%s dispute_id=%s", event_id, event_type, dispute.id if dispute else None)
