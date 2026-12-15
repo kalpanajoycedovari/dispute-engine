@@ -11,6 +11,7 @@ from app.drafting import (
     DraftRequest,
     TemplateDraftingProvider,
     grounding_failures,
+    incomplete_reason,
     render_evidence,
 )
 from app.evidence import CHECKLISTS
@@ -109,9 +110,12 @@ class OllamaDraftingProvider:
         except (KeyError, TypeError, ValueError):
             reason = "ollama_invalid_response"
         else:
-            if not grounding_failures(candidate, request.evidence_items):
-                return DraftAttempt(candidate, candidate)
-            reason = "ollama_grounding_failed"
+            if grounding_failures(candidate, request.evidence_items):
+                reason = "ollama_grounding_failed"
+            else:
+                reason = incomplete_reason(candidate, request)
+                if reason is None:
+                    return DraftAttempt(candidate, candidate)
         return DraftAttempt(replace(self.template.draft(request), fallback_reason=reason), candidate)
 
     def draft(self, request: DraftRequest) -> Draft:

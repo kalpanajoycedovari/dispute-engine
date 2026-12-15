@@ -1,7 +1,9 @@
+import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from typing import Protocol
 
 from sqlalchemy import func, select
@@ -12,13 +14,16 @@ from app.models import Dispute, EvidenceItem, ResponseDraft
 
 MONTH = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
 DATE = re.compile(
-    rf"\b(?:\d{{4}}-\d{{2}}-\d{{2}}|\d{{1,2}}[./-]\d{{1,2}}[./-]\d{{2,4}}|"
+    rf"\b(?:\d{{4}}[./-]\d{{1,2}}[./-]\d{{1,2}}|\d{{1,2}}[./-]\d{{1,2}}[./-](?:\d{{4}}|\d{{2}})|"
     rf"{MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?(?:[,]?\s+\d{{4}})?|"
     rf"\d{{1,2}}(?:st|nd|rd|th)?\s+{MONTH}(?:\s+\d{{4}})?)\b",
     re.IGNORECASE,
 )
 NUMBER = r"\d+(?:[,.]\d+)*"
 CURRENCY = r"(?:GBP|USD|EUR|CAD|AUD|JPY|NZD|CHF|INR|CNY)"
+MAJOR_UNITS = {"£": "GBP", "$": "USD", "€": "EUR", "¥": "JPY", "₹": "INR",
+               "pounds": "GBP", "dollars": "USD", "euros": "EUR"}
+MINOR_UNITS = {"pence": "GBP", "cents": "USD"}
 AMOUNT = re.compile(
     rf"(?:[£$€¥₹]\s*{NUMBER}|\b{CURRENCY}\s+{NUMBER}|"
     rf"\b{NUMBER}\s*(?:{CURRENCY}|pence|cents|pounds|dollars|euros)\b)",
@@ -143,11 +148,44 @@ def detect_facts(text: str) -> list[tuple[str, str]]:
     ]
 
 
-def canonical_fact(kind: str, value: str) -> tuple[str, str]:
-    return kind, " ".join(value.split()).casefold()
+def canonical_date(value: str) -> str:
+    value = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b", "", value).replace(",", "")
+    value = re.sub(r"[./-]", " ", value)
+    for pattern in ("%Y %m %d", "%d %m %Y", "%d %m %y", "%d %B %Y", "%d %b %Y", "%B %d %Y", "%b %d %Y"):
+        try:
+            return datetime.strptime(value, pattern).date().isoformat()
+        except ValueError:
+            continue
+    return value
 
 
-def check_grounding(draft_text: str, evidence_items: Sequence[EvidenceItem]) -> list[str]:
+def canonical_amount(value: str) -> tuple[int, str] | None:
+    match = re.fullmatch(r"(\D*?)\s*([0-9][0-9,.]*)\s*(\D*?)", value)
+    if match is None:
+        return None
+    prefix, number, suffix = (part.strip() for part in match.groups())
+    if prefix and suffix or not re.fullmatch(r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?", number):
+        return None
+    unit = prefix or suffix
+    currency = MAJOR_UNITS.get(unit) or MINOR_UNITS.get(unit) or unit.upper()
+    if not re.fullmatch(CURRENCY, currency):
+        return None
+    scale = 1 if unit in MINOR_UNITS or currency == "JPY" else 100
+    numerator, denominator = Decimal(number.replace(",", "")).as_integer_ratio()
+    minor, remainder = divmod(numerator * scale, denominator)
+    return (minor, currency) if remainder == 0 else None
+
+
+def canonical_fact(kind: str, value: str, *, normalize: bool = True) -> tuple[str, str | tuple[int, str]]:
+    value = " ".join(value.split()).casefold()
+    if normalize and kind == "date":
+        return kind, canonical_date(value)
+    if normalize and kind == "amount":
+        return kind, canonical_amount(value) or value
+    return kind, value
+
+
+def check_grounding(draft_text: str, evidence_items: Sequence[EvidenceItem], *, normalize: bool = True) -> list[str]:
     if PERSONAL_DATA.search(draft_text):
         return [PRIVACY_FAILURE]
 
@@ -158,16 +196,26 @@ def check_grounding(draft_text: str, evidence_items: Sequence[EvidenceItem]) -> 
         # Only structured facts can ground claims. Free-text descriptions could contain instructions.
         rendered = render_evidence(item)
         if rendered:
-            supported.update(canonical_fact(kind, value) for kind, value in detect_facts(rendered))
+            supported.update(canonical_fact(kind, value, normalize=normalize) for kind, value in detect_facts(rendered))
         if item.kind == "order_amount" and AMOUNT.fullmatch(item.content.strip()):
-            supported.add(canonical_fact("amount", item.content))
+            supported.add(canonical_fact("amount", item.content, normalize=normalize))
+        elif item.kind == "order_amount" and normalize:
+            try:
+                amount = json.loads(item.content)
+            except ValueError:
+                amount = None
+            if isinstance(amount, dict) and type(amount.get("amount_minor")) is int:
+                currency = amount.get("currency")
+                if isinstance(currency, str) and re.fullmatch(CURRENCY, currency.upper()):
+                    supported.add(("amount", (amount["amount_minor"], currency.upper())))
         if item.kind == "shipping_carrier" and rendered:
             supported.add(canonical_fact("carrier", item.content))
         if item.kind == "shipping_tracking_number" and rendered:
             supported.add(canonical_fact("tracking number", item.content))
 
     return list(dict.fromkeys(
-        f"{kind}: {value}" for kind, value in detect_facts(draft_text) if canonical_fact(kind, value) not in supported
+        f"{kind}: {value}" for kind, value in detect_facts(draft_text)
+        if canonical_fact(kind, value, normalize=normalize) not in supported
     ))
 
 
@@ -176,12 +224,37 @@ def cited_evidence(draft: Draft, evidence_items: Sequence[EvidenceItem]) -> list
     return [available[item_id] for item_id in dict.fromkeys(draft.evidence_item_ids) if item_id in available]
 
 
-def grounding_failures(draft: Draft, evidence_items: Sequence[EvidenceItem]) -> list[str]:
+def grounding_failures(draft: Draft, evidence_items: Sequence[EvidenceItem], *, normalize: bool = True) -> list[str]:
     cited = cited_evidence(draft, evidence_items)
-    failures = check_grounding(draft.text, cited)
+    failures = check_grounding(draft.text, cited, normalize=normalize)
     if set(draft.evidence_item_ids) - {item.id for item in cited}:
         failures.append("Draft cited an unavailable evidence item.")
     return failures
+
+
+def missing_evidence_labels(request: DraftRequest) -> list[str]:
+    checklist = CHECKLISTS.get(request.reason, CHECKLISTS["general"])
+    available = {item.kind for item in request.evidence_items if render_evidence(item) is not None}
+    return [FIELD_LABELS[field] for field in checklist if field not in available]
+
+
+def listed_missing_evidence(text: str) -> set[str]:
+    plain_text = text.replace("**", "").replace("`", "")
+    block = re.search(
+        r"^[ \t]*(?:[-*][ \t]*)?Missing evidence[ \t]*:[ \t]*([^\r\n]*)(\n(?:[ \t]*[-*][ \t]+[^\r\n]+\n?)*)?",
+        plain_text, re.IGNORECASE | re.MULTILINE,
+    )
+    if block is None:
+        return set()
+    bullets = re.findall(r"^[ \t]*[-*][ \t]+(.+)$", block[2] or "", re.MULTILINE)
+    labels = re.split(r"[,;]|\band\b", block[1], flags=re.IGNORECASE) + bullets
+    return {value for label in labels if (value := label.strip().rstrip(".").casefold()) not in {"", "none", "n/a"}}
+
+
+def incomplete_reason(draft: Draft, request: DraftRequest) -> str | None:
+    listed = listed_missing_evidence(draft.text)
+    omitted = [label for label in missing_evidence_labels(request) if label not in listed]
+    return "incomplete: " + ", ".join(omitted) if omitted else None
 
 
 def draft_dispute(
@@ -199,11 +272,14 @@ def draft_dispute(
         .order_by(EvidenceItem.id)
     ).all()
     allowed = [item for item in evidence if item.kind in FIELD_LABELS and not PERSONAL_DATA.search(item.content)]
-    draft = provider.draft(DraftRequest(
+    request = DraftRequest(
         dispute.reason, dispute.amount_minor, dispute.currency, dispute.response_due_at, allowed,
-    ))
+    )
+    draft = provider.draft(request)
     cited = cited_evidence(draft, allowed)
     failures = grounding_failures(draft, allowed)
+    if not failures and (incomplete := incomplete_reason(draft, request)):
+        failures.append(incomplete)
     revision = session.scalar(select(func.max(ResponseDraft.revision)).where(
         ResponseDraft.merchant_id == merchant_id, ResponseDraft.dispute_id == dispute_id,
     ))

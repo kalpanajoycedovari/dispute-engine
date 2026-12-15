@@ -57,6 +57,28 @@ def test_template_omits_emails_and_addresses():
     assert check_grounding(draft.text, evidence) == []
 
 
+@pytest.mark.parametrize("value", ["3 December 2026", "03/12/2026", "December 3rd, 2026"])
+def test_equivalent_uk_dates_are_grounded(value):
+    evidence = [EvidenceItem(kind="shipping_date", content="2026-12-03")]
+    assert check_grounding(f"Shipping date: {value}", evidence) == []
+
+
+@pytest.mark.parametrize("value", ["£1.00", "1 GBP", "100 pence"])
+def test_equivalent_gbp_amounts_are_grounded(value):
+    evidence = [EvidenceItem(kind="order_amount", content='{"amount_minor": 100, "currency": "GBP"}')]
+    assert check_grounding(f"Amount: {value}", evidence) == []
+    assert check_grounding("Amount: $1.00", evidence) == ["amount: $1.00"]
+
+
+def test_carrier_and_tracking_ignore_case_and_space_but_not_invented_carriers():
+    evidence = [
+        EvidenceItem(kind="shipping_carrier", content="  Royal Mail  "),
+        EvidenceItem(kind="shipping_tracking_number", content="  TEST-123  "),
+    ]
+    assert check_grounding("Carrier: royal mail\nTracking number: test-123", evidence) == []
+    assert check_grounding("Carrier: Unverified Courier", evidence) == ["carrier: Unverified Courier"]
+
+
 def seed_dispute(session, suffix):
     merchant = Merchant(stripe_account_id=f"acct_drafting_{suffix}")
     session.add(merchant)

@@ -53,3 +53,18 @@ def test_prompt_delimits_untrusted_evidence_even_with_a_fake_closing_tag():
     assert user["role"] == "user" and tail == ""
     assert "</evidence_json>" not in payload
     assert json.loads(payload)[0]["raw_text"] == text
+
+
+def test_grounded_draft_that_omits_a_missing_item_falls_back():
+    def incomplete(request):
+        content = {"draft_text": "Please review the order evidence.", "evidence_item_ids": [4]}
+        return httpx.Response(200, json={"message": {"content": json.dumps(content)}})
+
+    item = EvidenceItem(id=4, kind="product_description", content="Synthetic test widget")
+    request = DraftRequest("product_unacceptable", 100, "GBP", None, [item])
+    with httpx.Client(transport=httpx.MockTransport(incomplete)) as client:
+        attempt = OllamaDraftingProvider(client).draft_with_attempt(request)
+
+    assert grounding_failures(attempt.candidate, [item]) == []
+    assert attempt.delivered.fallback_reason == "incomplete: delivery confirmation"
+    assert "Missing evidence: delivery confirmation." in attempt.delivered.text
