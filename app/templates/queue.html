@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Dispute queue · Dispute Engine{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <h1>Dispute queue</h1>
+  <p>{{ items|length }} synthetic cases, earliest response deadline first.</p>
+</header>
+<div class="table-wrap" role="region" aria-label="Dispute queue table" tabindex="0">
+  <table>
+    <thead>
+      <tr><th scope="col">Dispute</th><th scope="col">Amount</th><th scope="col">Time left</th>
+        <th scope="col">Win estimate</th><th scope="col">Missing evidence</th><th scope="col">Draft status</th></tr>
+    </thead>
+    <tbody>
+    {% for item in items %}
+      {% set draft = item.latest_draft %}
+      <tr>
+        <th scope="row"><a href="/demo/disputes/{{ item.id }}">{{ item.reason_label }}<small>Case #{{ item.id }}</small></a></th>
+        <td class="number">{{ item.amount }}</td>
+        <td>
+          {% if item.status != "needs_response" %}—
+          {% elif item.hours_left is none %}No deadline
+          {% elif item.hours_left < 0 %}<span class="urgent">Expired</span>
+          {% else %}
+            <span class="{{ 'urgent' if item.hours_left < 48 else '' }}">
+              {{ item.hours_left ~ 'h' if item.hours_left else 'Under 1h' }}
+              {% if item.hours_left < 48 %}<small>Urgent</small>{% endif %}
+            </span>
+          {% endif %}
+        </td>
+        <td class="number">{{ item.score_label }}</td>
+        <td>{{ item.missing_evidence|length }}</td>
+        <td>
+          {% if item.outcome %}<span class="tag good">{{ item.outcome|capitalize }} · simulated</span>
+          {% elif item.status == "under_review" %}<span class="tag">Submitted · simulated</span>
+          {% elif draft and draft.approved_at %}<span class="tag good">Approved</span>
+          {% elif draft and draft.grounding_passed %}<span class="tag">Ready for review</span>
+          {% elif draft %}<span class="tag warning">Needs changes</span>
+          {% else %}No draft{% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6">No demo cases are available.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

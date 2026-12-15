@@ -54,10 +54,10 @@ def authenticate_key(session: Session, key: str, pepper: str) -> ApiKey | None:
 
 class ReviewerRateLimiter:
     def __init__(self) -> None:
-        self.requests: dict[int, deque[float]] = {}
+        self.requests: dict[int | str, deque[float]] = {}
         self.lock = Lock()
 
-    def retry_after(self, key_id: int) -> int | None:
+    def retry_after(self, key_id: int | str) -> int | None:
         with self.lock:
             now = monotonic()
             recent = self.requests.setdefault(key_id, deque())

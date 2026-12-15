@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dispute Engine{% endblock %}</title>
+  <link rel="stylesheet" href="/assets/demo.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <nav class="wrap nav" aria-label="Main navigation">
+      <a class="brand" href="/"><span aria-hidden="true">↳</span> Dispute Engine</a>
+      <a href="https://github.com/kalpanajoycedovari/dispute-engine">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  {% if demo_enabled %}
+  <aside class="demo-banner"><div class="wrap">Demo with synthetic data - no real payments or customers</div></aside>
+  {% endif %}
+  <main class="wrap main" id="main" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

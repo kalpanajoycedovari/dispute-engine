@@ -58,6 +58,31 @@ The Ollama-with-fallback row counts 11 such matches in the delivered drafts and 
 
 ## Run it locally
 
+### Recruiter demo
+
+Create a separate, ignored `.env.demo` file with these local settings. Replace the database password placeholder with a local value. Leave all Stripe keys unset.
+
+```dotenv
+DEMO_MODE=true
+API_ENV_FILE=.env.demo
+DB_HOST_PORT=15433
+POSTGRES_DB=dispute_demo
+POSTGRES_USER=dispute_demo
+POSTGRES_PASSWORD=replace_me
+```
+
+If the regular API already uses port 8000, stop it with `docker compose stop api`. Start the demo with a separate Compose project and database volume.
+
+```powershell
+docker compose --env-file .env.demo -p dispute-engine-demo up -d --wait db
+docker compose --env-file .env.demo -p dispute-engine-demo run --rm --build api alembic upgrade head
+docker compose --env-file .env.demo -p dispute-engine-demo up -d api
+```
+
+Open [the demo](http://127.0.0.1:8000/). Pick an open case, approve its draft, and submit it to see a simulated outcome. The seeded cases and their deadlines persist in the demo database between restarts.
+
+### Regular API
+
 From the repository root with Docker Compose (PowerShell):
 
 ```powershell
@@ -114,7 +139,7 @@ docker compose exec api python scripts/draft_responses.py --provider ollama
 
 - Shopify order integration and Stripe Connect for multiple merchants.
 - Redis-backed rate limiting and deadline notifications.
-- Cloud deployment and a recruiter demo UI.
+- Cloud deployment for the recruiter demo.
 
 ## Documentation
 

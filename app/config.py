@@ -1,4 +1,6 @@
-from pydantic import SecretStr, field_validator
+from typing import Self
+
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -15,6 +17,15 @@ class Settings(BaseSettings):
     stripe_api_key: SecretStr = SecretStr("")
     stripe_webhook_secret: SecretStr = SecretStr("")
     reviewer_api_key_pepper: SecretStr = SecretStr("")
+    demo_mode: bool = False
+
+    @model_validator(mode="after")
+    def reject_demo_stripe_credentials(self) -> Self:
+        if self.demo_mode and any(secret.get_secret_value() for secret in (
+            self.stripe_secret_key, self.stripe_api_key, self.stripe_webhook_secret,
+        )):
+            raise ValueError("Stripe credentials must be unset in demo mode")
+        return self
 
     @field_validator("stripe_secret_key", "stripe_api_key")
     @classmethod

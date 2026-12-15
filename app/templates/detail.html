@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Case #{{ item.id }} · Dispute Engine{% endblock %}
+{% block content %}
+<a class="back" href="/demo">← Dispute queue</a>
+<header class="page-heading">
+  <h1>{{ item.reason_label }}</h1>
+  <p>Case #{{ item.id }} · {{ item.amount }} ·
+    {% if item.response_due_at %}
+    Due <time datetime="{{ item.response_due_at.isoformat() }}">{{ item.response_due_at.strftime("%d %b %Y, %H:%M UTC") }}</time>
+    {% else %}No deadline{% endif %}
+  </p>
+</header>
+{% if item.status == "under_review" or item.outcome %}
+<div class="notice result" role="status">
+  <strong>Simulated - demo mode</strong>
+  {% if item.outcome %}<p>Outcome: <strong>{{ item.outcome|capitalize }}</strong></p>
+  {% else %}
+  <p>Submitted. The outcome will be ready in a few seconds.</p>
+  <a href="/demo/disputes/{{ item.id }}">Check outcome</a>
+  {% endif %}
+</div>
+{% endif %}
+<div class="detail-grid">
+  <div>
+    <section class="card">
+      <h2>Evidence</h2>
+      {% if item.evidence_items %}
+      <dl class="evidence">
+        {% for evidence in item.evidence_items %}
+        <dt>{{ field_labels.get(evidence.kind, evidence.kind)|capitalize }}</dt>
+        <dd>{{ evidence.content }}</dd>
+        {% endfor %}
+      </dl>
+      {% else %}<p>No linked order evidence.</p>{% endif %}
+      {% if item.missing_evidence %}
+      <div class="notice missing">
+        <h3>Missing evidence</h3>
+        <ul>{% for label in item.missing_evidence %}<li>{{ label|capitalize }}</li>{% endfor %}</ul>
+      </div>
+      {% endif %}
+    </section>
+    <section class="card">
+      <h2>Win estimate</h2>
+      <p class="score">{{ item.score_label }}</p>
+      <p>{{ item.model_version ~ ' · Trained on synthetic data' if item.model_version else 'Insufficient evidence or order data to score this case.' }}</p>
+    </section>
+  </div>
+  <section class="card draft">
+    <h2>Response draft</h2>
+    {% if draft %}
+    <p class="badges">
+      <span class="tag">Revision {{ draft.revision }}</span>
+      <span class="tag {{ 'good' if grounded else 'warning' }}">Grounding {{ 'passed' if grounded else 'failed' }}</span>
+      <span class="tag {{ 'good' if complete else 'warning' }}">Completeness {{ 'passed' if complete else 'failed' }}</span>
+    </p>
+    <div class="draft-text">{{ draft.text }}</div>
+    {% if draft.approved_at %}<p class="approval">Approved for simulated submission</p>{% endif %}
+    {% if actionable and grounded and complete %}
+      {% if draft.approved_at %}
+      <form method="post" action="/demo/disputes/{{ item.id }}/submit">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="button primary" type="submit">Submit simulated response <span aria-hidden="true">→</span></button>
+      </form>
+      {% else %}
+      <form method="post" action="/demo/disputes/{{ item.id }}/approve/{{ draft.revision }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="button primary" type="submit">Approve revision {{ draft.revision }} <span aria-hidden="true">→</span></button>
+      </form>
+      {% endif %}
+    {% endif %}
+    {% else %}<p>No response draft is available.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

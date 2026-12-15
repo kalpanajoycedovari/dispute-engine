@@ -1,7 +1,12 @@
+import logging
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Annotated
 
+import anyio
 from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -9,6 +14,8 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.config import Settings
+from app.demo_data import resolve_demo_submissions, seed_demo
+from app.demo_ui import UI_ROOT, router as demo_router
 from app.disputes_api import dispute_views, list_disputes
 from app.drafting import Draft, DraftRequest, draft_dispute, render_evidence
 from app.models import ApiKey, Dispute
@@ -18,9 +25,68 @@ from app.submission import approve_draft, submit_dispute
 
 settings = Settings()
 engine = create_engine(settings.database_url, pool_pre_ping=True, connect_args={"connect_timeout": 5}, hide_parameters=True)
-app = FastAPI(title="Dispute Engine")
+logger = logging.getLogger(__name__)
+
+
+def initialize_demo() -> tuple[int, int]:
+    with Session(engine) as session, session.begin():
+        return seed_demo(session)
+
+
+def resolve_demo(merchant_id: int) -> None:
+    with Session(engine) as session, session.begin():
+        resolve_demo_submissions(session, merchant_id, datetime.now(UTC))
+
+
+async def demo_resolution_loop(merchant_id: int) -> None:
+    while True:
+        try:
+            await run_in_threadpool(resolve_demo, merchant_id)
+        except SQLAlchemyError:
+            logger.warning("Demo resolution temporarily unavailable")
+        await anyio.sleep(1)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.demo_identity = None
+    if not settings.demo_mode:
+        yield
+        return
+    settings.reject_demo_stripe_credentials()
+    app.state.demo_engine = engine
+    app.state.demo_post_limiter = ReviewerRateLimiter()
+    app.state.demo_identity = await run_in_threadpool(initialize_demo)
+    try:
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(demo_resolution_loop, app.state.demo_identity[0])
+            try:
+                yield
+            finally:
+                tasks.cancel_scope.cancel()
+    finally:
+        app.state.demo_identity = None
+
+
+app = FastAPI(title="Dispute Engine", lifespan=lifespan)
+app.mount("/assets", StaticFiles(directory=UI_ROOT / "static"), name="assets")
+app.include_router(demo_router)
 reviewer_bearer = HTTPBearer(auto_error=False)
 reviewer_rate_limiter = ReviewerRateLimiter()
+
+
+@app.middleware("http")
+async def demo_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path in {"/", "/demo"} or path.startswith(("/demo/", "/assets/")):
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.get("/health")
@@ -38,6 +104,8 @@ async def stripe_webhook(
     request: Request,
     stripe_signature: Annotated[str | None, Header()] = None,
 ) -> dict[str, str]:
+    if settings.demo_mode:
+        raise HTTPException(404, "Not found")
     await run_in_threadpool(
         process_stripe_webhook,
         engine,
@@ -124,7 +192,7 @@ def approve_dispute_draft(
     session: Annotated[Session, Depends(reviewer_session)],
     reviewer: Annotated[ApiKey, Depends(authenticated_reviewer)],
 ) -> dict:
-    draft = approve_draft(session, reviewer, id, revision)
+    draft = approve_draft(session, reviewer.merchant_id, reviewer.reviewer_id, id, revision)
     result = {"revision": draft.revision, "approved_by": int(draft.approved_by), "approved_at": draft.approved_at}
     session.commit()
     return result
@@ -136,4 +204,6 @@ def submit_approved_dispute(
     session: Annotated[Session, Depends(reviewer_session)],
     reviewer: Annotated[ApiKey, Depends(authenticated_reviewer)],
 ) -> dict:
+    if settings.demo_mode:
+        raise HTTPException(404, "Not found")
     return submit_dispute(session, reviewer, id, settings.stripe_secret_key.get_secret_value())

@@ -35,7 +35,9 @@ def decode_cursor(cursor: str) -> tuple[datetime | None, int]:
     return deadline, dispute_id
 
 
-def dispute_views(session: Session, merchant_id: int, disputes: list[Dispute], *, detail: bool = False) -> list[dict]:
+def dispute_views(
+    session: Session, merchant_id: int, disputes: list[Dispute], *, detail: bool = False, demo: bool = False,
+) -> list[dict]:
     if not disputes:
         return []
     dispute_ids = [dispute.id for dispute in disputes]
@@ -73,6 +75,10 @@ def dispute_views(session: Session, merchant_id: int, disputes: list[Dispute], *
                                                                       dispute.currency, deadline, evidence)),
             "latest_draft": latest_draft,
         }
+        if demo:
+            item["model_version"] = score.model_version if score else None
+            if latest_draft is not None:
+                latest_draft["approved_at"] = draft.approved_at
         if detail:
             item.update(stripe_dispute_id=dispute.stripe_dispute_id, order_id=dispute.order_id,
                         last_stripe_event_at=dispute.last_stripe_event_at, outcome=dispute.outcome,

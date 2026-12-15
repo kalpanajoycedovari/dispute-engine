@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="intro">
+  <h1>Chargeback recovery<br>for small merchants.</h1>
+  <p>A disputed payment can cost a merchant the sale, the work of fulfilling it, and a fee. When Stripe sets a deadline, the merchant has a limited window to find the order, gather evidence, and respond. Dispute Engine puts that work in one review queue and leaves the submission decision with a person.</p>
+  {% if demo_enabled %}
+  <a class="button primary" href="/demo">Open the demo <span aria-hidden="true">→</span></a>
+  {% else %}
+  <p class="notice">The interactive demo is disabled on this instance.</p>
+  {% endif %}
+</section>
+<section class="workflow" aria-labelledby="workflow">
+  <h2 id="workflow">How it works</h2>
+  <ol class="steps">
+    <li><strong>Receive</strong><span>Verify the dispute and link its order.</span></li>
+    <li><strong>Prepare</strong><span>Gather evidence, score the case, and draft a response.</span></li>
+    <li><strong>Review</strong><span>Check claims and missing evidence before approving.</span></li>
+    <li><strong>Resolve</strong><span>Submit the approved draft and record the outcome.</span></li>
+  </ol>
+</section>
+{% endblock %}

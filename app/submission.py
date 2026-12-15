@@ -49,16 +49,18 @@ def checked_evidence(session: Session, dispute: Dispute, draft: ResponseDraft) -
     return [item for item in evidence if item.id in draft.evidence_item_ids and render_evidence(item) is not None]
 
 
-def approve_draft(session: Session, reviewer: ApiKey, dispute_id: int, revision: int) -> ResponseDraft:
-    dispute = locked_dispute(session, reviewer.merchant_id, dispute_id)
+def approve_draft(
+    session: Session, merchant_id: int, reviewer_id: int, dispute_id: int, revision: int,
+) -> ResponseDraft:
+    dispute = locked_dispute(session, merchant_id, dispute_id)
     draft = latest_draft(session, dispute)
     if revision != draft.revision:
         raise HTTPException(409, "Only the latest draft can be approved")
     checked_evidence(session, dispute, draft)
     if draft.approved_by is None or draft.approved_at is None:
-        draft.approved_by = str(reviewer.reviewer_id)
+        draft.approved_by = str(reviewer_id)
         draft.approved_at = datetime.now(UTC)
-        session.add(AuditLog(merchant_id=reviewer.merchant_id, reviewer_id=reviewer.reviewer_id,
+        session.add(AuditLog(merchant_id=merchant_id, reviewer_id=reviewer_id,
                              draft_id=draft.id, action="approved", created_at=draft.approved_at))
     return draft
 

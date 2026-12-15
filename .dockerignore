@@ -1,5 +1,6 @@
 .git
 .env
+.env.demo
 __pycache__
 **/__pycache__
 venv
