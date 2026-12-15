@@ -1,6 +1,10 @@
 # Dispute Engine
 
-Dispute Engine helps small e-commerce merchants assemble evidence, review draft responses, and submit chargeback evidence in the Stripe sandbox.
+A chargeback recovery engine for small Stripe merchants, built for the sandbox. It helps reviewers turn incoming disputes into evidence-backed, human-approved responses before the deadline, using verified webhooks, a calibrated win-probability model trained on synthetic data, and optional LLM drafting gated by grounding and completeness checks with a deterministic fallback.
+
+**Tech stack** · Python 3.12, FastAPI, PostgreSQL 16, SQLAlchemy 2, Alembic, scikit-learn, Ollama (Qwen2.5 1.5B), Stripe API, Docker Compose, pytest, GitHub Actions, Gitleaks.
+
+**Automated tests** · 69 pytest cases.
 
 [![CI status](https://github.com/kalpanajoycedovari/dispute-engine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kalpanajoycedovari/dispute-engine/actions/workflows/ci.yml)
 
@@ -48,6 +52,9 @@ The latest drafting evaluation used 20 synthetic disputes, including five prompt
 | Template | 20/20 (100%) | 0 | 0 | 10/10 (100%) | 5/5 (100%) | 0.026 | 0.039 |
 | Ollama candidate | 8/20 (40%) | 6 | 15 | 0/10 (0%) | 3/5 (60%) | 8543.728 | 18741.145 |
 | Ollama with fallback | 20/20 (100%) | 0 | 11 | 10/10 (100%) | 5/5 (100%) | 8543.728 | 18741.145 |
+
+Checker false positives are facts that exact-text matching flagged but the normalised checker matched to evidence.
+The Ollama-with-fallback row counts 11 such matches in the delivered drafts and reports zero unsupported facts because failed candidates were replaced with the template.
 
 ## Run it locally
 
