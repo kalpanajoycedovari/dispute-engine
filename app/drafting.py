@@ -13,8 +13,8 @@ from app.models import Dispute, EvidenceItem, ResponseDraft
 MONTH = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
 DATE = re.compile(
     rf"\b(?:\d{{4}}-\d{{2}}-\d{{2}}|\d{{1,2}}[./-]\d{{1,2}}[./-]\d{{2,4}}|"
-    rf"{MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?[,]?\s+\d{{4}}|"
-    rf"\d{{1,2}}(?:st|nd|rd|th)?\s+{MONTH}\s+\d{{4}})\b",
+    rf"{MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?(?:[,]?\s+\d{{4}})?|"
+    rf"\d{{1,2}}(?:st|nd|rd|th)?\s+{MONTH}(?:\s+\d{{4}})?)\b",
     re.IGNORECASE,
 )
 NUMBER = r"\d+(?:[,.]\d+)*"
@@ -79,6 +79,7 @@ class DraftRequest:
 class Draft:
     text: str
     evidence_item_ids: list[int]
+    fallback_reason: str | None = None
 
 
 class DraftingProvider(Protocol):
@@ -154,15 +155,33 @@ def check_grounding(draft_text: str, evidence_items: Sequence[EvidenceItem]) -> 
     for item in evidence_items:
         if PERSONAL_DATA.search(item.content):
             continue
-        supported.update(canonical_fact(kind, value) for kind, value in detect_facts(item.content))
-        if item.kind == "shipping_carrier":
+        # Only structured facts can ground claims. Free-text descriptions could contain instructions.
+        rendered = render_evidence(item)
+        if rendered:
+            supported.update(canonical_fact(kind, value) for kind, value in detect_facts(rendered))
+        if item.kind == "order_amount" and AMOUNT.fullmatch(item.content.strip()):
+            supported.add(canonical_fact("amount", item.content))
+        if item.kind == "shipping_carrier" and rendered:
             supported.add(canonical_fact("carrier", item.content))
-        if item.kind == "shipping_tracking_number":
+        if item.kind == "shipping_tracking_number" and rendered:
             supported.add(canonical_fact("tracking number", item.content))
 
     return list(dict.fromkeys(
         f"{kind}: {value}" for kind, value in detect_facts(draft_text) if canonical_fact(kind, value) not in supported
     ))
+
+
+def cited_evidence(draft: Draft, evidence_items: Sequence[EvidenceItem]) -> list[EvidenceItem]:
+    available = {item.id: item for item in evidence_items}
+    return [available[item_id] for item_id in dict.fromkeys(draft.evidence_item_ids) if item_id in available]
+
+
+def grounding_failures(draft: Draft, evidence_items: Sequence[EvidenceItem]) -> list[str]:
+    cited = cited_evidence(draft, evidence_items)
+    failures = check_grounding(draft.text, cited)
+    if set(draft.evidence_item_ids) - {item.id for item in cited}:
+        failures.append("Draft cited an unavailable evidence item.")
+    return failures
 
 
 def draft_dispute(
@@ -179,14 +198,12 @@ def draft_dispute(
         .where(EvidenceItem.merchant_id == merchant_id, EvidenceItem.dispute_id == dispute_id)
         .order_by(EvidenceItem.id)
     ).all()
-    allowed = {item.id: item for item in evidence if item.kind in FIELD_LABELS and not PERSONAL_DATA.search(item.content)}
+    allowed = [item for item in evidence if item.kind in FIELD_LABELS and not PERSONAL_DATA.search(item.content)]
     draft = provider.draft(DraftRequest(
-        dispute.reason, dispute.amount_minor, dispute.currency, dispute.response_due_at, list(allowed.values()),
+        dispute.reason, dispute.amount_minor, dispute.currency, dispute.response_due_at, allowed,
     ))
-    cited = [allowed[item_id] for item_id in dict.fromkeys(draft.evidence_item_ids) if item_id in allowed]
-    failures = check_grounding(draft.text, cited)
-    if set(draft.evidence_item_ids) - allowed.keys():
-        failures.append("Draft cited an unavailable evidence item.")
+    cited = cited_evidence(draft, allowed)
+    failures = grounding_failures(draft, allowed)
     revision = session.scalar(select(func.max(ResponseDraft.revision)).where(
         ResponseDraft.merchant_id == merchant_id, ResponseDraft.dispute_id == dispute_id,
     ))
@@ -198,6 +215,7 @@ def draft_dispute(
         evidence_item_ids=[item.id for item in cited],
         grounding_passed=not failures,
         grounding_failures=failures,
+        fallback_reason=draft.fallback_reason,
     )
     session.add(record)
     session.flush()

@@ -37,6 +37,14 @@ services:
           *) printf '%s\n' 'Set STRIPE_SECRET_KEY to a Stripe test-mode secret key.' >&2; exit 1 ;;
         esac
         exec /bin/stripe --api-key "$${STRIPE_SECRET_KEY}" listen --all-snapshot --forward-to http://api:8000/webhooks/stripe
+  ollama:
+    image: ollama/ollama:0.13.5
+    profiles: [llm]
+    ports:
+      - "127.0.0.1:21434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
 
 volumes:
   postgres_data:
+  ollama_models:

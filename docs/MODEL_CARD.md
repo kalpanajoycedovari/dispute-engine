@@ -30,3 +30,19 @@ Real-data validation would require appropriately authorised historical disputes 
 ## Artifact and integrity
 
 The versioned model and JSON report are in `models/`. The metadata records the feature list, training date, metrics, reliability bins, and SHA-256 digest. The loader checks the digest before deserializing the model. Keep the metadata from a trusted source because an attacker who supplies both files can provide a matching digest for a malicious pickle. [joblib loading documentation](https://joblib.readthedocs.io/en/stable/generated/joblib.load.html)
+
+## Local drafting model
+
+The optional drafting provider uses `ollama/ollama:0.13.5` with `qwen2.5:1.5b-instruct-q4_K_M`, a 1.5B-parameter instruction model with 4-bit quantization. The provider sends evidence to the local Compose service and uses a grounded template if the candidate fails validation or Ollama is unavailable. See the [synthetic drafting evaluation](EVAL.md). [Ollama release](https://github.com/ollama/ollama/releases/tag/v0.13.5) · [Qwen model tag](https://ollama.com/library/qwen2.5:1.5b-instruct-q4_K_M)
+
+From the repository root with the API container running, start the service, pull the model, and run the evaluation:
+
+```powershell
+docker compose --profile llm up -d ollama
+docker compose --profile llm exec ollama ollama pull qwen2.5:1.5b-instruct-q4_K_M
+docker compose exec api python -m ml.eval_drafting --output /tmp/drafting-eval.md
+docker compose cp api:/tmp/drafting-eval.md docs/EVAL.md
+docker compose --profile llm stop ollama
+```
+
+For stored scored disputes, `docker compose exec api python scripts/draft_responses.py --provider ollama` enables Ollama. With the default template provider, the API runs without the `llm` profile.

@@ -145,6 +145,7 @@ class ResponseDraft(Base):
     evidence_item_ids: Mapped[list[int]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
     grounding_passed: Mapped[bool | None]
     grounding_failures: Mapped[list[str]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
+    fallback_reason: Mapped[str | None]
     approved_by: Mapped[str | None]
     approved_at: Mapped[datetime | None]
 
