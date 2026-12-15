@@ -4,4 +4,10 @@ venv/
 __pycache__/
 *.pyc
 .pytest_cache/
-/data/synthetic_disputes.csv
+/data/
+/datasets/
+/models/*
+!/models/win-probability-v0.1.0.joblib
+!/models/win-probability-v0.1.0.json
+.cache/
+.ollama/

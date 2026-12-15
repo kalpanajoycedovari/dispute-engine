@@ -1,0 +1,4 @@
+# Synthetic live-key rejection fixtures in the original skeleton commit.
+03e918fd7db07aee5519dc3c59aec1000bdc7992:tests/test_config.py:stripe-access-token:9
+03e918fd7db07aee5519dc3c59aec1000bdc7992:tests/test_config.py:stripe-access-token:15
+03e918fd7db07aee5519dc3c59aec1000bdc7992:tests/test_config.py:stripe-access-token:17
