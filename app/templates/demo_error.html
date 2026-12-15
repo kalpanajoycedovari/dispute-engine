@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Dispute Engine{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <h1>{{ title }}</h1>
+  <p>{{ message }}</p>
+</header>
+{% if reload_case_id %}<p><a href="/demo/disputes/{{ reload_case_id }}">Reload dispute</a></p>{% endif %}
+<a class="button primary" href="/demo">Back to queue</a>
+{% endblock %}

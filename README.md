@@ -4,7 +4,7 @@ A chargeback recovery engine for small Stripe merchants, built for the sandbox. 
 
 **Tech stack** · Python 3.12, FastAPI, PostgreSQL 16, SQLAlchemy 2, Alembic, scikit-learn, Ollama (Qwen2.5 1.5B), Stripe API, Docker Compose, pytest, GitHub Actions, Gitleaks.
 
-**Automated tests** · 69 pytest cases.
+**Automated tests** · 89 pytest cases.
 
 [![CI status](https://github.com/kalpanajoycedovari/dispute-engine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kalpanajoycedovari/dispute-engine/actions/workflows/ci.yml)
 
@@ -80,6 +80,8 @@ docker compose --env-file .env.demo -p dispute-engine-demo up -d api
 ```
 
 Open [the demo](http://127.0.0.1:8000/). Pick an open case, approve its draft, and submit it to see a simulated outcome. The seeded cases and their deadlines persist in the demo database between restarts.
+
+Demo forms accept `http://127.0.0.1:8000` and `http://localhost:8000` by default. If you serve the demo at another address, set `ALLOWED_ORIGINS` in `.env.demo` to a comma-separated list of the trusted public origins, including scheme and any non-default port.
 
 ### Regular API
 

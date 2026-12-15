@@ -1,3 +1,5 @@
+import base64
+import hmac
 import re
 import secrets
 from datetime import UTC, datetime
@@ -12,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.templating import Jinja2Templates
 
+from app.config import http_origin
 from app.demo_data import DEMO_PREFIX, simulate_submission
 from app.disputes_api import dispute_views
 from app.drafting import FIELD_LABELS, listed_missing_evidence
@@ -23,6 +26,29 @@ router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=UI_ROOT / "templates")
 CaseID = Annotated[int, RoutePath(gt=0, lt=2**63)]
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
+EXPIRED_FORM = "This page expired, please reload"
+ERROR_COPY = {
+    403: ("Form not accepted", "The request could not be verified. Open the case again and retry."),
+    404: ("Page not found", "This demo page or dispute is unavailable."),
+    409: ("Action unavailable", "The dispute or draft is no longer in the right state for this action. Check its current status."),
+    429: ("Too many requests", "Wait a minute before trying another demo action."),
+    500: ("Something went wrong", "The demo could not complete your request. Return to the queue and try again."),
+}
+
+
+def is_demo_page(path: str) -> bool:
+    return path in {"/", "/demo"} or path.startswith("/demo/")
+
+
+def demo_error(request: Request, status: int, *, expired: bool = False, headers=None):
+    title, message = ERROR_COPY.get(status, ("Request unavailable", "Return to the queue and try again."))
+    if expired:
+        title, message = EXPIRED_FORM, "Reload the dispute before approving or submitting it."
+    return templates.TemplateResponse(request, "demo_error.html", {
+        "title": title, "message": message,
+        "reload_case_id": request.path_params.get("case_id") if expired else None,
+        "demo_enabled": getattr(request.app.state, "demo_identity", None) is not None,
+    }, status_code=status, headers=headers)
 
 
 def demo_identity(request: Request) -> tuple[int, int]:
@@ -44,19 +70,25 @@ def cookie_name(request: Request) -> str:
     return "__Host-demo_csrf" if request.url.scheme == "https" else "demo_csrf"
 
 
+def csrf_signature(request: Request, nonce: bytes) -> bytes:
+    return hmac.digest(request.app.state.demo_csrf_key, nonce, "sha256")[:16]
+
+
+def csrf_is_current(request: Request, token: str) -> bool:
+    if not TOKEN.fullmatch(token):
+        return False
+    raw = base64.urlsafe_b64decode(token + "=")
+    return hmac.compare_digest(raw[16:], csrf_signature(request, raw[:16]))
+
+
 async def check_form(request: Request, identity: Annotated[tuple[int, int], Depends(demo_identity)]) -> None:
     address = request.client.host if request.client else "unknown"
     retry_after = request.app.state.demo_post_limiter.retry_after(address)
     if retry_after is not None:
         raise HTTPException(429, "Too many demo requests", headers={"Retry-After": str(retry_after)})
     cookie = request.cookies.get(cookie_name(request), "")
-    if not TOKEN.fullmatch(cookie) or request.headers.get("content-type", "").split(";")[0] != (
-        "application/x-www-form-urlencoded"
-    ):
+    if request.headers.get("content-type", "").split(";")[0] != "application/x-www-form-urlencoded":
         raise HTTPException(403, "Invalid CSRF token")
-    origin = request.headers.get("origin")
-    if origin is not None and origin != f"{request.url.scheme}://{request.url.netloc}":
-        raise HTTPException(403, "Invalid form origin")
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > 256:
@@ -66,8 +98,16 @@ async def check_form(request: Request, identity: Annotated[tuple[int, int], Depe
         tokens = parse_qs(body.decode("ascii"), max_num_fields=2).get("csrf_token", [])
     except (UnicodeError, ValueError):
         raise HTTPException(403, "Invalid CSRF token") from None
-    if len(tokens) != 1 or not TOKEN.fullmatch(tokens[0]) or not secrets.compare_digest(cookie, tokens[0]):
+    if len(tokens) != 1 or not TOKEN.fullmatch(tokens[0]):
         raise HTTPException(403, "Invalid CSRF token")
+    if not csrf_is_current(request, tokens[0]):
+        raise HTTPException(403, EXPIRED_FORM)
+    if not TOKEN.fullmatch(cookie) or not secrets.compare_digest(cookie, tokens[0]):
+        raise HTTPException(403, "Invalid CSRF token")
+    origin = request.headers.get("origin")
+    source = http_origin(origin) if origin is not None else http_origin(request.headers.get("referer", ""), referer=True)
+    if source not in request.app.state.demo_allowed_origins:
+        raise HTTPException(403, "Invalid form origin")
 
 
 def synthetic_disputes(merchant_id: int):
@@ -108,7 +148,11 @@ def demo_queue(request: Request, session: DemoSession):
         Dispute.response_due_at.asc().nulls_last(), Dispute.id,
     )))
     items = [display_values(item) for item in dispute_views(session, merchant_id, rows, demo=True)]
-    return templates.TemplateResponse(request, "queue.html", {"items": items, "demo_enabled": True})
+    resolved = [item for item in items if item["status"] in {"won", "lost"}]
+    open_cases = [item for item in items if item["status"] not in {"won", "lost"}]
+    return templates.TemplateResponse(request, "queue.html", {
+        "open_cases": open_cases, "resolved": resolved, "demo_enabled": True,
+    })
 
 
 @router.get("/demo/disputes/{case_id}", response_class=HTMLResponse)
@@ -118,7 +162,10 @@ def demo_detail(request: Request, session: DemoSession, case_id: CaseID):
     item = display_values(dispute_views(session, merchant_id, [dispute], detail=True, demo=True)[0])
     draft = item["latest_draft"]
     cookie = request.cookies.get(cookie_name(request), "")
-    token = cookie if TOKEN.fullmatch(cookie) else secrets.token_urlsafe(32)
+    token = cookie
+    if not csrf_is_current(request, cookie):
+        nonce = secrets.token_bytes(16)
+        token = base64.urlsafe_b64encode(nonce + csrf_signature(request, nonce)).decode("ascii").rstrip("=")
     response = templates.TemplateResponse(request, "detail.html", {
         "item": item, "draft": draft, "demo_enabled": True, "csrf_token": token, "field_labels": FIELD_LABELS,
         "grounded": draft is not None and all(

@@ -1,4 +1,5 @@
 import re
+import secrets
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -8,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import demo_data, main
+from app import demo_ui
 from app.config import Settings
 from app.models import AuditLog, Dispute, DisputeScore, EvidenceItem, Merchant, ResponseDraft, Submission
 
@@ -86,6 +88,7 @@ def test_approve_then_submit_simulates_without_stripe(demo, test_database_engine
     assert "v0.1.0" in page.text
     token = client.cookies["demo_csrf"]
     data = {"csrf_token": token}
+    client.headers["Origin"] = "http://127.0.0.1:8000"
     assert client.post(f"{url}/submit", data=data).status_code == 409
     assert client.post(f"{url}/approve/1", data=data).status_code == 200
     response = client.post(f"{url}/submit", data=data)
@@ -97,13 +100,19 @@ def test_approve_then_submit_simulates_without_stripe(demo, test_database_engine
         assert session.scalar(select(func.count(Submission.id)).where(
             Submission.merchant_id == merchant_id, Submission.status == "simulated",
         )) == 1
-        assert list(session.scalars(select(AuditLog.action).where(
-            AuditLog.merchant_id == merchant_id,
+        assert list(session.scalars(select(AuditLog.action).join(ResponseDraft, ResponseDraft.id == AuditLog.draft_id).where(
+            AuditLog.merchant_id == merchant_id, ResponseDraft.merchant_id == merchant_id,
+            ResponseDraft.dispute_id == dispute_id,
         ).order_by(AuditLog.id))) == ["approved", "submitted"]
+        monkeypatch.setattr(demo_data, "choice", lambda outcomes: "won")
         demo_data.resolve_demo_submissions(session, merchant_id, datetime.now(UTC) + timedelta(seconds=5))
     result = client.get(url)
     assert "Simulated - demo mode" in result.text
-    assert "Outcome: <strong>Won" in result.text or "Outcome: <strong>Lost" in result.text
+    assert "Outcome: <strong>Won" in result.text
+    active, resolved = client.get("/demo").text.split('<section class="workflow" aria-labelledby="resolved-heading">')
+    assert f'href="{url}"' not in active
+    assert ">Resolved</h2>" in resolved
+    assert f'href="{url}"' in resolved and ">Won</span>" in resolved and ">Simulated</small>" in resolved
 
 
 def test_disabled_demo_rejects_get_and_posts(monkeypatch):
@@ -139,6 +148,98 @@ def test_demo_security_headers(demo, path):
     assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
     assert "'unsafe-inline'" not in response.headers["Content-Security-Policy"]
     assert response.headers["X-Content-Type-Options"] == "nosniff"
-    assert response.headers["Referrer-Policy"] == "no-referrer"
+    assert response.headers["Referrer-Policy"] == "same-origin"
     if path in {"/", "/demo"}:
         assert "Demo with synthetic data - no real payments or customers" in response.text
+
+
+def case_path(test_database_engine, merchant_id: int) -> str:
+    with Session(test_database_engine) as session:
+        case_id = session.scalar(select(Dispute.id).where(
+            Dispute.merchant_id == merchant_id, Dispute.stripe_dispute_id == "recruiter_demo_case_2",
+        ))
+    return f"/demo/disputes/{case_id}"
+
+
+def assert_html_error(response, status: int):
+    assert response.status_code == status
+    assert response.headers["Content-Type"].startswith("text/html")
+    assert 'href="/demo">Back to queue</a>' in response.text
+
+
+@pytest.mark.parametrize("origin", ["http://127.0.0.1:8000", "http://localhost:8000"])
+def test_demo_approval_accepts_local_browser_origins(demo, test_database_engine, origin):
+    _, merchant_id = demo
+    client = TestClient(main.app, base_url=origin)
+    path = case_path(test_database_engine, merchant_id)
+    assert client.get(path).status_code == 200
+    response = client.post(f"{path}/approve/1", headers={"Origin": origin},
+                           data={"csrf_token": client.cookies["demo_csrf"]}, follow_redirects=False)
+    assert response.status_code == 303
+
+
+@pytest.mark.parametrize("origin", ["https://foreign.example", "null"])
+def test_foreign_or_opaque_origin_gets_friendly_403(demo, test_database_engine, origin):
+    client, merchant_id = demo
+    path = case_path(test_database_engine, merchant_id)
+    client.get(path)
+    response = client.post(f"{path}/approve/1", headers={"Origin": origin,
+                           "Referer": f"http://127.0.0.1:8000{path}"},
+                           data={"csrf_token": client.cookies["demo_csrf"]})
+    assert_html_error(response, 403)
+    assert "Form not accepted" in response.text
+
+
+def test_referer_fallback_uses_configured_origins(demo, test_database_engine, monkeypatch):
+    client, merchant_id = demo
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://demo.example, https://second.example:8443")
+    configured = Settings(_env_file=None)
+    monkeypatch.setattr(main.app.state, "demo_allowed_origins", configured.demo_allowed_origins)
+    path = case_path(test_database_engine, merchant_id)
+    client.get(path)
+    data = {"csrf_token": client.cookies["demo_csrf"]}
+    assert_html_error(client.post(f"{path}/approve/1", data=data), 403)
+    assert_html_error(client.post(f"{path}/approve/1", data=data,
+                                  headers={"Referer": f"https://demo.example.foreign.example{path}"}), 403)
+    response = client.post(f"{path}/approve/1", data=data, follow_redirects=False,
+                           headers={"Referer": f"https://second.example:8443{path}"})
+    assert response.status_code == 303
+
+
+def test_form_from_previous_startup_offers_reload(demo, test_database_engine, monkeypatch):
+    client, merchant_id = demo
+    path = case_path(test_database_engine, merchant_id)
+    client.get(path)
+    old_token = client.cookies["demo_csrf"]
+    monkeypatch.setattr(main.app.state, "demo_csrf_key", secrets.token_bytes(32))
+    response = client.post(f"{path}/approve/1", data={"csrf_token": old_token}, headers={"Origin": "null"})
+    assert_html_error(response, 403)
+    assert "This page expired, please reload" in response.text
+    assert f'href="{path}">Reload dispute</a>' in response.text
+    client.get(path)
+    assert client.cookies["demo_csrf"] != old_token
+    assert client.post(f"{path}/approve/1", data={"csrf_token": client.cookies["demo_csrf"]},
+                       headers={"Origin": "http://127.0.0.1:8000"}, follow_redirects=False).status_code == 303
+
+
+def test_friendly_demo_errors_and_json_api_errors(demo, test_database_engine, monkeypatch):
+    client, merchant_id = demo
+    path = case_path(test_database_engine, merchant_id)
+    client.get(path)
+    assert_html_error(client.get("/demo/disputes/9223372036854775807"), 404)
+    response = client.post(f"{path}/approve/999", headers={"Origin": "http://127.0.0.1:8000"},
+                           data={"csrf_token": client.cookies["demo_csrf"]})
+    assert_html_error(response, 409)
+
+    def unavailable(*args):
+        raise RuntimeError("Internal diagnostic text")
+
+    monkeypatch.setattr(demo_ui, "show_dispute", unavailable)
+    failure = client.get(path)
+    assert_html_error(failure, 500)
+    assert "Internal diagnostic text" not in failure.text
+    assert failure.headers["X-Content-Type-Options"] == "nosniff"
+    api_error = client.get("/disputes/1")
+    assert api_error.status_code == 401
+    assert api_error.json() == {"detail": "Invalid reviewer API key"}
+    assert client.get("/missing").json() == {"detail": "Not Found"}

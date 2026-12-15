@@ -1,8 +1,23 @@
 from typing import Self
+from urllib.parse import urlsplit
 
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
+
+
+def http_origin(value: str, *, referer: bool = False) -> str | None:
+    try:
+        url = urlsplit(value)
+        port = url.port
+    except ValueError:
+        return None
+    if (url.scheme not in {"http", "https"} or not url.hostname or url.username is not None
+            or url.password is not None or (not referer and (url.path not in {"", "/"} or url.query or url.fragment))):
+        return None
+    host = f"[{url.hostname}]" if ":" in url.hostname else url.hostname
+    default_port = 443 if url.scheme == "https" else 80
+    return f"{url.scheme}://{host}:{port}" if port is not None and port != default_port else f"{url.scheme}://{host}"
 
 
 class Settings(BaseSettings):
@@ -18,6 +33,18 @@ class Settings(BaseSettings):
     stripe_webhook_secret: SecretStr = SecretStr("")
     reviewer_api_key_pepper: SecretStr = SecretStr("")
     demo_mode: bool = False
+    allowed_origins: str = "http://127.0.0.1:8000,http://localhost:8000"
+
+    @field_validator("allowed_origins")
+    @classmethod
+    def validate_allowed_origins(cls, value: str) -> str:
+        if any(http_origin(origin.strip()) is None for origin in value.split(",")):
+            raise ValueError("ALLOWED_ORIGINS must contain comma-separated HTTP or HTTPS origins")
+        return value
+
+    @property
+    def demo_allowed_origins(self) -> frozenset[str]:
+        return frozenset(origin for entry in self.allowed_origins.split(",") if (origin := http_origin(entry.strip())))
 
     @model_validator(mode="after")
     def reject_demo_stripe_credentials(self) -> Self:

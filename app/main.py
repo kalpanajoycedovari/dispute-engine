@@ -1,10 +1,12 @@
 import logging
+import secrets
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Annotated
 
 import anyio
 from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,10 +14,11 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import Settings
 from app.demo_data import resolve_demo_submissions, seed_demo
-from app.demo_ui import UI_ROOT, router as demo_router
+from app.demo_ui import EXPIRED_FORM, UI_ROOT, demo_error, is_demo_page, router as demo_router
 from app.disputes_api import dispute_views, list_disputes
 from app.drafting import Draft, DraftRequest, draft_dispute, render_evidence
 from app.models import ApiKey, Dispute
@@ -56,6 +59,8 @@ async def lifespan(app: FastAPI):
     settings.reject_demo_stripe_credentials()
     app.state.demo_engine = engine
     app.state.demo_post_limiter = ReviewerRateLimiter()
+    app.state.demo_csrf_key = secrets.token_bytes(32)
+    app.state.demo_allowed_origins = settings.demo_allowed_origins
     app.state.demo_identity = await run_in_threadpool(initialize_demo)
     try:
         async with anyio.create_task_group() as tasks:
@@ -75,16 +80,30 @@ reviewer_bearer = HTTPBearer(auto_error=False)
 reviewer_rate_limiter = ReviewerRateLimiter()
 
 
+@app.exception_handler(StarletteHTTPException)
+async def route_http_error(request: Request, error: StarletteHTTPException):
+    if is_demo_page(request.url.path) and error.status_code >= 400:
+        return demo_error(request, error.status_code, expired=error.detail == EXPIRED_FORM, headers=error.headers)
+    return await http_exception_handler(request, error)
+
+
 @app.middleware("http")
 async def demo_security_headers(request: Request, call_next):
-    response = await call_next(request)
     path = request.url.path
-    if path in {"/", "/demo"} or path.startswith(("/demo/", "/assets/")):
+    demo_page = is_demo_page(path)
+    try:
+        response = await call_next(request)
+    except Exception:
+        if not demo_page:
+            raise
+        logger.error("Demo page request failed")
+        response = demo_error(request, 500)
+    if demo_page or path.startswith("/assets/"):
         response.headers["Content-Security-Policy"] = (
             "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Referrer-Policy"] = "same-origin"
         response.headers["Cache-Control"] = "no-store"
     return response
 
